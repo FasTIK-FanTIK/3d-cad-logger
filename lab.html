@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, user-scalable=no"
+    />
+    <title>3D CAD - Логирование в Google Таблицу</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      }
+
+      /* Панель инструментов */
+      .toolbar {
+        position: absolute;
+        top: 15px;
+        left: 15px;
+        right: 15px;
+        background: rgba(30, 30, 40, 0.95);
+        backdrop-filter: blur(10px);
+        border-radius: 50px;
+        padding: 8px 20px;
+        color: white;
+        display: flex;
+        gap: 8px;
+        z-index: 100;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        font-size: 13px;
+        flex-wrap: wrap;
+        pointer-events: auto;
+        justify-content: center;
+      }
+
+      button,
+      select {
+        background: #2d2f3e;
+        border: none;
+        color: white;
+        padding: 8px 14px;
+        border-radius: 40px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        transition: all 0.2s;
+      }
+
+      button:hover {
+        background: #3b82f6;
+        transform: scale(1.02);
+      }
+
+      button.danger {
+        background: #dc2626;
+      }
+      button.danger:hover {
+        background: #b91c1c;
+      }
+      button.success {
+        background: #10b981;
+      }
+      button.success:hover {
+        background: #059669;
+      }
+      button.boolean {
+        background: #8b5cf6;
+      }
+      button.boolean:hover {
+        background: #7c3aed;
+      }
+
+      .scale-group {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        background: #1e1f2c;
+        padding: 4px 12px;
+        border-radius: 40px;
+      }
+
+      .scale-group input {
+        width: 50px;
+        padding: 6px;
+        border-radius: 20px;
+        background: #3a3c4a;
+        border: none;
+        color: white;
+        text-align: center;
+      }
+
+      .log-panel {
+        position: absolute;
+        bottom: 15px;
+        left: 15px;
+        right: 15px;
+        background: rgba(0, 0, 0, 0.85);
+        backdrop-filter: blur(8px);
+        border-radius: 12px;
+        padding: 8px 15px;
+        color: #aaa;
+        font-size: 11px;
+        font-family: monospace;
+        z-index: 100;
+        max-height: 80px;
+        overflow-y: auto;
+        pointer-events: auto;
+        border: 1px solid #3b82f6;
+      }
+
+      .log-panel span {
+        color: #4ade80;
+      }
+
+      .log-panel .error {
+        color: #ef4444;
+      }
+
+      .status {
+        position: absolute;
+        top: 80px;
+        right: 15px;
+        background: rgba(0, 0, 0, 0.7);
+        padding: 6px 12px;
+        border-radius: 20px;
+        color: #4ade80;
+        font-size: 11px;
+        pointer-events: none;
+        z-index: 100;
+      }
+
+      .selected-info {
+        position: absolute;
+        top: 80px;
+        left: 15px;
+        background: rgba(0, 0, 0, 0.7);
+        padding: 6px 12px;
+        border-radius: 20px;
+        color: #fbbf24;
+        font-size: 11px;
+        pointer-events: none;
+        z-index: 100;
+      }
+
+      .config-panel {
+        position: absolute;
+        top: 80px;
+        right: 15px;
+        background: rgba(0, 0, 0, 0.8);
+        border-radius: 12px;
+        padding: 10px;
+        font-size: 11px;
+        z-index: 101;
+        pointer-events: auto;
+        border: 1px solid #8b5cf6;
+        max-width: 280px;
+      }
+
+      .config-panel input {
+        width: 200px;
+        padding: 5px;
+        margin: 3px 0;
+        background: #2d2f3e;
+        border: 1px solid #4b5563;
+        color: white;
+        border-radius: 6px;
+      }
+
+      .config-panel button {
+        padding: 4px 10px;
+        font-size: 11px;
+        margin-top: 5px;
+      }
+
+      hr {
+        margin: 5px 0;
+        border-color: #4b5563;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <select id="objectType">
+        <option value="cube">📦 Куб</option>
+        <option value="sphere">⚪ Сфера</option>
+        <option value="cylinder">🧪 Цилиндр</option>
+        <option value="cone">🔺 Конус</option>
+        <option value="torus">🌀 Тор</option>
+      </select>
+      <button id="addBtn">➕ Добавить</button>
+
+      <div class="scale-group">
+        <span>📐</span>
+        <input type="number" id="scaleX" step="0.1" value="1" placeholder="X" />
+        <input type="number" id="scaleY" step="0.1" value="1" placeholder="Y" />
+        <input type="number" id="scaleZ" step="0.1" value="1" placeholder="Z" />
+        <button id="applyScaleBtn">Применить</button>
+      </div>
+
+      <button id="drawLineBtn" class="success">✏️ Линия</button>
+      <button id="cancelDrawBtn">❌ Отмена</button>
+      <button id="clearLinesBtn">🗑️ Линии</button>
+
+      <select id="booleanOperation">
+        <option value="union">∪ Объединение</option>
+        <option value="intersection">∩ Пересечение</option>
+        <option value="subtract">− Вычитание</option>
+      </select>
+      <button id="applyBooleanBtn" class="boolean">🧮 Булева</button>
+
+      <button id="clearBtn" class="danger">🧹 Очистить всё</button>
+    </div>
+
+    <div class="config-panel" id="configPanel">
+      <div style="color: #8b5cf6; font-weight: bold">📊 Google Таблица</div>
+      <input
+        type="text"
+        id="webhookUrl"
+        placeholder="URL веб-приложения Google Apps Script"
+        style="width: 100%"
+      />
+      <button id="saveConfigBtn" style="width: 100%">💾 Сохранить URL</button>
+      <button id="testLogBtn" style="width: 100%; margin-top: 5px">
+        📝 Тестовый лог
+      </button>
+      <hr />
+      <div style="font-size: 10px; color: #aaa">
+        👉 Как настроить:
+        <a href="#" id="helpLink" style="color: #3b82f6">инструкция</a>
+      </div>
+    </div>
+
+    <div class="selected-info" id="selectedInfo">⚡ Ничего не выбрано</div>
+    <div class="status" id="status">✅ Объектов: 0 | Линий: 0</div>
+
+    <div class="log-panel" id="logPanel">
+      📋 <span>Лог действий:</span> Готов к работе<br />
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <script type="module">
+      import * as THREE from 'three'
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+      // ========== ЛОГГЕР В GOOGLE TABLES ==========
+      let webhookUrl = localStorage.getItem('cad_webhook_url') || ''
+
+      // Загрузка сохраненного URL
+      const urlInput = document.getElementById('webhookUrl')
+      const logPanel = document.getElementById('logPanel')
+
+      urlInput.value = webhookUrl
+
+      function addLog(message, type = 'info') {
+        const time = new Date().toLocaleTimeString()
+        const logDiv = document.getElementById('logPanel')
+        const color = type === 'error' ? '#ef4444' : '#4ade80'
+        logDiv.innerHTML += `<div style="color: ${color};">[${time}] ${message}</div>`
+        logDiv.scrollTop = logDiv.scrollHeight
+        // Оставляем только последние 20 сообщений
+        while (logDiv.children.length > 25) {
+          logDiv.removeChild(logDiv.children[2])
+        }
+      }
+
+      async function sendToGoogleSheet(action, details, extra = {}) {
+        if (!webhookUrl) {
+          addLog(
+            `⚠️ Лог не отправлен: не настроен URL Google Sheets (${action})`,
+            'error',
+          )
+          return false
+        }
+
+        const logData = {
+          timestamp: new Date().toISOString(),
+          action: action,
+          details: details,
+          userAgent: navigator.userAgent,
+          screenSize: `${window.innerWidth}x${window.innerHeight}`,
+          ...extra,
+        }
+
+        try {
+          const response = await fetch(webhookUrl, {
+            method: 'POST',
+            mode: 'no-cors', // Для Google Apps Script
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(logData),
+          })
+          addLog(`📤 ${action}: ${details}`, 'success')
+          return true
+        } catch (error) {
+          addLog(`❌ Ошибка отправки: ${error.message}`, 'error')
+          return false
+        }
+      }
+
+      // Сохранение URL
+      document.getElementById('saveConfigBtn').addEventListener('click', () => {
+        webhookUrl = urlInput.value.trim()
+        localStorage.setItem('cad_webhook_url', webhookUrl)
+        addLog(`💾 URL сохранен: ${webhookUrl.substring(0, 50)}...`)
+        if (webhookUrl) {
+          sendToGoogleSheet('config_updated', 'URL настроен', { url_set: true })
+        }
+      })
+
+      // Тестовый лог
+      document
+        .getElementById('testLogBtn')
+        .addEventListener('click', async () => {
+          if (!webhookUrl) {
+            addLog('❌ Сначала сохраните URL веб-приложения', 'error')
+            alert(
+              'Сначала введите URL веб-приложения Google Apps Script и нажмите "Сохранить URL"',
+            )
+            return
+          }
+          addLog('📡 Отправка тестового лога...')
+          await sendToGoogleSheet('test', 'Тестовое сообщение из 3D CAD', {
+            test: true,
+          })
+        })
+
+      // Инструкция
+      document.getElementById('helpLink').addEventListener('click', (e) => {
+        e.preventDefault()
+        const helpHtml = `
+📋 ИНСТРУКЦИЯ ПО НАСТРОЙКЕ GOOGLE TABLES:
+
+1. Откройте Google Таблицы и создайте новую таблицу
+2. В меню выберите: Расширения → Apps Script
+3. Вставьте код из файла "google-script.js" (см. ниже)
+4. Сохраните проект и нажмите "Развернуть" → "Новое развертывание"
+5. Выберите тип "Веб-приложение", установите доступ "Все"
+6. Скопируйте URL веб-приложения
+7. Вставьте URL в поле выше и нажмите "Сохранить URL"
+
+КОД ДЛЯ APPS SCRIPT (скопируйте в редактор):
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    sheet.appendRow([
+      data.timestamp || new Date().toISOString(),
+      data.action || 'unknown',
+      data.details || '',
+      data.userAgent || '',
+      data.screenSize || '',
+      JSON.stringify(data)
+    ]);
+    return ContentService.createTextOutput(JSON.stringify({status: 'ok'}));
+  } catch(err) {
+    return ContentService.createTextOutput(JSON.stringify({error: err.toString()}));
+  }
+}
+
+function doGet() {
+  return ContentService.createTextOutput("Сервер работает. Используйте POST запросы.");
+}
+            `
+        alert(helpHtml)
+        addLog('📖 Открыта инструкция по настройке')
+      })
+
+      // ========== 3D CAD ОСНОВНАЯ ЛОГИКА ==========
+
+      // --- Сцена ---
+      const scene = new THREE.Scene()
+      scene.background = new THREE.Color(0x1a1a2e)
+      scene.fog = new THREE.FogExp2(0x1a1a2e, 0.01)
+
+      // --- Камера ---
+      const camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        1000,
+      )
+      camera.position.set(6, 5, 8)
+      camera.lookAt(0, 0, 0)
+
+      // --- Рендерер ---
+      const renderer = new THREE.WebGLRenderer({ antialias: true })
+      renderer.setSize(window.innerWidth, window.innerHeight)
+      renderer.shadowMap.enabled = true
+      document.body.appendChild(renderer.domElement)
+
+      // --- Управление ---
+      const controls = new OrbitControls(camera, renderer.domElement)
+      controls.enableDamping = true
+      controls.dampingFactor = 0.05
+
+      // --- Освещение ---
+      scene.add(new THREE.AmbientLight(0x404060))
+      const mainLight = new THREE.DirectionalLight(0xffffff, 1)
+      mainLight.position.set(5, 10, 7)
+      mainLight.castShadow = true
+      scene.add(mainLight)
+      scene.add(new THREE.PointLight(0x4466cc, 0.4))
+
+      // --- Пол и оси ---
+      const grid = new THREE.GridHelper(15, 20, 0x88aaff, 0x335588)
+      grid.position.y = -0.8
+      scene.add(grid)
+
+      // --- Хранилища ---
+      let objects = []
+      let lines = []
+      let selectedObject = null
+      let selectedForBoolean = []
+
+      // Рисование
+      let isDrawingMode = false
+      let drawingStart = null
+      let tempLine = null
+
+      // Счетчик действий для логов
+      let actionCounter = 0
+
+      // --- Логирование действий ---
+      async function logAction(action, details) {
+        actionCounter++
+        addLog(`🎯 ${action}: ${details}`)
+        await sendToGoogleSheet(action, details, {
+          actionId: actionCounter,
+          objectCount: objects.length,
+          lineCount: lines.length,
+        })
+      }
+
+      // --- Вспомогательные функции ---
+      function updateUI() {
+        document.getElementById('status').innerHTML =
+          `✅ Объектов: ${objects.length} | Линий: ${lines.length}`
+
+        if (selectedObject) {
+          const s = selectedObject.scale
+          document.getElementById('scaleX').value = s.x.toFixed(2)
+          document.getElementById('scaleY').value = s.y.toFixed(2)
+          document.getElementById('scaleZ').value = s.z.toFixed(2)
+          document.getElementById('selectedInfo').innerHTML =
+            `🎯 Выбран: ${selectedObject.userData.type} | Масштаб: ${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}`
+        } else if (selectedForBoolean.length > 0) {
+          document.getElementById('selectedInfo').innerHTML =
+            `🧮 Для булевой выбрано: ${selectedForBoolean.length}/2 объектов`
+        } else {
+          document.getElementById('selectedInfo').innerHTML =
+            `⚡ Ничего не выбрано (клик по объекту)`
+        }
+      }
+
+      // Создание объекта
+      function createObject(type, color = null) {
+        const colors = {
+          cube: 0x3b82f6,
+          sphere: 0xef4444,
+          cylinder: 0x10b981,
+          cone: 0xf59e0b,
+          torus: 0x8b5cf6,
+        }
+        const material = new THREE.MeshStandardMaterial({
+          color: color || colors[type] || 0xffaa44,
+          roughness: 0.3,
+          metalness: 0.4,
+        })
+
+        let geometry
+        switch (type) {
+          case 'cube':
+            geometry = new THREE.BoxGeometry(1.2, 1.2, 1.2)
+            break
+          case 'sphere':
+            geometry = new THREE.SphereGeometry(0.7, 48, 48)
+            break
+          case 'cylinder':
+            geometry = new THREE.CylinderGeometry(0.7, 0.7, 1.2, 32)
+            break
+          case 'cone':
+            geometry = new THREE.ConeGeometry(0.7, 1.3, 32)
+            break
+          case 'torus':
+            geometry = new THREE.TorusGeometry(0.7, 0.2, 32, 64)
+            break
+          default:
+            geometry = new THREE.BoxGeometry(1, 1, 1)
+        }
+        const mesh = new THREE.Mesh(geometry, material)
+        mesh.castShadow = true
+        mesh.userData = { type: type }
+        return mesh
+      }
+
+      async function addObject(type = null) {
+        const selectedType = type || document.getElementById('objectType').value
+        const newObj = createObject(selectedType)
+        // Случайная позиция
+        const posX = (Math.random() - 0.5) * 5
+        const posZ = (Math.random() - 0.5) * 5
+        newObj.position.set(posX, Math.random() * 1.5, posZ)
+        scene.add(newObj)
+        objects.push(newObj)
+
+        // Анимация появления
+        newObj.scale.set(0, 0, 0)
+        let s = 0
+        function appear() {
+          s += 0.1
+          newObj.scale.set(s, s, s)
+          if (s < 1) requestAnimationFrame(appear)
+        }
+        requestAnimationFrame(appear)
+
+        updateUI()
+        await logAction(
+          'Добавление объекта',
+          `${selectedType} на позицию (${posX.toFixed(2)}, ${newObj.position.y.toFixed(2)}, ${posZ.toFixed(2)})`,
+        )
+        return newObj
+      }
+
+      // Масштаб
+      async function applyScale() {
+        if (!selectedObject) {
+          addLog('⚠️ Нет выбранного объекта для масштабирования', 'error')
+          await logAction('Ошибка масштабирования', 'Нет выбранного объекта')
+          return
+        }
+        const x = parseFloat(document.getElementById('scaleX').value)
+        const y = parseFloat(document.getElementById('scaleY').value)
+        const z = parseFloat(document.getElementById('scaleZ').value)
+        if (isNaN(x) || isNaN(y) || isNaN(z)) return
+        const oldScale = selectedObject.scale.clone()
+        selectedObject.scale.set(
+          Math.max(0.1, x),
+          Math.max(0.1, y),
+          Math.max(0.1, z),
+        )
+        updateUI()
+        await logAction(
+          'Изменение масштаба',
+          `${selectedObject.userData.type}: ${oldScale.x.toFixed(2)}→${x.toFixed(2)}, ${oldScale.y.toFixed(2)}→${y.toFixed(2)}, ${oldScale.z.toFixed(2)}→${z.toFixed(2)}`,
+        )
+      }
+
+      // Линии
+      async function addLine(p1, p2, color = 0xff66cc) {
+        const points = [p1.clone(), p2.clone()]
+        const geom = new THREE.BufferGeometry().setFromPoints(points)
+        const line = new THREE.Line(
+          geom,
+          new THREE.LineBasicMaterial({ color: color }),
+        )
+        scene.add(line)
+        lines.push(line)
+        updateUI()
+        await logAction(
+          'Рисование линии',
+          `от (${p1.x.toFixed(2)},${p1.z.toFixed(2)}) до (${p2.x.toFixed(2)},${p2.z.toFixed(2)})`,
+        )
+      }
+
+      async function clearLines() {
+        const count = lines.length
+        lines.forEach((l) => {
+          scene.remove(l)
+          if (l.geometry) l.geometry.dispose()
+        })
+        lines = []
+        updateUI()
+        await logAction('Удаление линий', `Удалено ${count} линий`)
+      }
+
+      // Булева алгебра
+      async function applyBoolean() {
+        if (selectedForBoolean.length !== 2) {
+          addLog(
+            '⚠️ Выберите 2 объекта для булевой операции (Shift+клик)',
+            'error',
+          )
+          await logAction(
+            'Ошибка булевой операции',
+            'Выбрано меньше 2 объектов',
+          )
+          return
+        }
+
+        const op = document.getElementById('booleanOperation').value
+        const opNames = {
+          union: 'Объединение',
+          intersection: 'Пересечение',
+          subtract: 'Вычитание',
+        }
+        const a = selectedForBoolean[0]
+        const b = selectedForBoolean[1]
+        const posA = a.position
+        const posB = b.position
+        let result = null
+
+        switch (op) {
+          case 'union':
+            result = createObject(a.userData.type, 0xc084fc)
+            result.position.set(
+              (posA.x + posB.x) / 2,
+              (posA.y + posB.y) / 2 + 0.3,
+              (posA.z + posB.z) / 2,
+            )
+            result.scale.set(1.5, 1.2, 1.5)
+            break
+          case 'intersection':
+            result = createObject('sphere', 0xef4444)
+            result.position.set(
+              (posA.x + posB.x) / 2,
+              (posA.y + posB.y) / 2,
+              (posA.z + posB.z) / 2,
+            )
+            result.scale.set(0.6, 0.6, 0.6)
+            break
+          case 'subtract':
+            result = createObject(a.userData.type, 0xf59e0b)
+            result.position.copy(posA)
+            result.scale.copy(a.scale)
+            result.scale.multiplyScalar(0.6)
+            break
+        }
+
+        if (result) {
+          scene.add(result)
+          objects.push(result)
+          const oldTypes = `${a.userData.type} + ${b.userData.type}`
+          objects = objects.filter((o) => o !== a && o !== b)
+          scene.remove(a, b)
+          if (a.geometry) a.geometry.dispose()
+          if (b.geometry) b.geometry.dispose()
+          selectedForBoolean = []
+          selectedObject = result
+          updateUI()
+          await logAction(
+            'Булева операция',
+            `${opNames[op]} над ${oldTypes} → ${result.userData.type}`,
+          )
+        }
+      }
+
+      // Очистка всего
+      async function clearAll() {
+        const objCount = objects.length
+        const lineCount = lines.length
+        objects.forEach((o) => {
+          scene.remove(o)
+          if (o.geometry) o.geometry.dispose()
+        })
+        lines.forEach((l) => {
+          scene.remove(l)
+          if (l.geometry) l.geometry.dispose()
+        })
+        objects = []
+        lines = []
+        selectedObject = null
+        selectedForBoolean = []
+        updateUI()
+        await logAction(
+          'Очистка сцены',
+          `Удалено ${objCount} объектов и ${lineCount} линий`,
+        )
+      }
+
+      // Выделение объектов
+      function selectObject(obj, forBoolean = false) {
+        if (forBoolean && obj) {
+          if (!selectedForBoolean.includes(obj)) {
+            if (selectedForBoolean.length >= 2) {
+              selectedForBoolean.forEach((o) => {
+                o.material.emissiveIntensity = 0
+              })
+              selectedForBoolean = []
+            }
+            selectedForBoolean.push(obj)
+            obj.material.emissiveIntensity = 0.5
+            obj.material.color.setHex(0xc084fc)
+          } else {
+            selectedForBoolean = selectedForBoolean.filter((o) => o !== obj)
+            obj.material.emissiveIntensity = 0
+            obj.material.color.setHex(obj.userData.oldColor || 0xffffff)
+          }
+          if (selectedObject) {
+            selectedObject.material.emissiveIntensity = 0
+            selectedObject = null
+          }
+          updateUI()
+          return
+        }
+
+        if (selectedForBoolean.length > 0) {
+          selectedForBoolean.forEach((o) => {
+            o.material.emissiveIntensity = 0
+          })
+          selectedForBoolean = []
+        }
+
+        if (selectedObject) {
+          selectedObject.material.emissiveIntensity = 0
+          if (selectedObject.userData.oldColor)
+            selectedObject.material.color.setHex(
+              selectedObject.userData.oldColor,
+            )
+        }
+
+        selectedObject = obj
+        if (obj) {
+          if (!obj.userData.oldColor)
+            obj.userData.oldColor = obj.material.color.getHex()
+          obj.material.emissiveIntensity = 0.3
+          obj.material.color.setHex(0xffaa55)
+          logAction(
+            'Выбор объекта',
+            `${obj.userData.type} на позиции (${obj.position.x.toFixed(2)}, ${obj.position.y.toFixed(2)}, ${obj.position.z.toFixed(2)})`,
+          )
+        }
+        updateUI()
+      }
+
+      // --- Обработка кликов ---
+      const raycaster = new THREE.Raycaster()
+      const mouseVec = new THREE.Vector2()
+
+      function onCanvasClick(event) {
+        if (isDrawingMode) {
+          mouseVec.x = (event.clientX / renderer.domElement.clientWidth) * 2 - 1
+          mouseVec.y =
+            -(event.clientY / renderer.domElement.clientHeight) * 2 + 1
+          raycaster.setFromCamera(mouseVec, camera)
+          const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+          const point = new THREE.Vector3()
+          if (raycaster.ray.intersectPlane(plane, point)) {
+            if (drawingStart === null) {
+              drawingStart = point.clone()
+              if (tempLine) scene.remove(tempLine)
+              addLog(
+                `📍 Начало линии в (${point.x.toFixed(2)}, ${point.z.toFixed(2)})`,
+              )
+            } else {
+              addLine(drawingStart, point)
+              if (tempLine) scene.remove(tempLine)
+              tempLine = null
+              drawingStart = null
+            }
+          }
+          return
+        }
+
+        mouseVec.x = (event.clientX / renderer.domElement.clientWidth) * 2 - 1
+        mouseVec.y = -(event.clientY / renderer.domElement.clientHeight) * 2 + 1
+        raycaster.setFromCamera(mouseVec, camera)
+        const intersects = raycaster.intersectObjects(objects)
+
+        if (intersects.length > 0) {
+          if (event.shiftKey) {
+            selectObject(intersects[0].object, true)
+          } else {
+            selectObject(intersects[0].object, false)
+          }
+        } else if (!event.shiftKey) {
+          selectObject(null)
+        }
+      }
+
+      function onMouseMove(event) {
+        if (!isDrawingMode || drawingStart === null) return
+
+        mouseVec.x = (event.clientX / renderer.domElement.clientWidth) * 2 - 1
+        mouseVec.y = -(event.clientY / renderer.domElement.clientHeight) * 2 + 1
+        raycaster.setFromCamera(mouseVec, camera)
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+        const currentPoint = new THREE.Vector3()
+        if (raycaster.ray.intersectPlane(plane, currentPoint)) {
+          if (tempLine) scene.remove(tempLine)
+          const points = [drawingStart.clone(), currentPoint.clone()]
+          const geom = new THREE.BufferGeometry().setFromPoints(points)
+          tempLine = new THREE.Line(
+            geom,
+            new THREE.LineBasicMaterial({ color: 0xffaa88 }),
+          )
+          scene.add(tempLine)
+        }
+      }
+
+      // --- UI события ---
+      document.getElementById('addBtn').onclick = () => addObject()
+      document.getElementById('applyScaleBtn').onclick = applyScale
+      document.getElementById('clearBtn').onclick = clearAll
+      document.getElementById('clearLinesBtn').onclick = clearLines
+      document.getElementById('applyBooleanBtn').onclick = applyBoolean
+
+      document.getElementById('drawLineBtn').onclick = () => {
+        isDrawingMode = true
+        document.body.style.cursor = 'crosshair'
+        document.getElementById('selectedInfo').innerHTML =
+          '✏️ Режим рисования: клик - начало, ещё клик - конец'
+        addLog('✏️ Режим рисования активирован')
+        logAction('Режим рисования', 'Включен')
+      }
+      document.getElementById('cancelDrawBtn').onclick = () => {
+        isDrawingMode = false
+        document.body.style.cursor = 'default'
+        if (tempLine) scene.remove(tempLine)
+        drawingStart = null
+        tempLine = null
+        updateUI()
+        addLog('❌ Режим рисования отключен')
+        logAction('Режим рисования', 'Отключен')
+      }
+
+      renderer.domElement.addEventListener('click', onCanvasClick)
+      renderer.domElement.addEventListener('mousemove', onMouseMove)
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight
+        camera.updateProjectionMatrix()
+        renderer.setSize(window.innerWidth, window.innerHeight)
+      })
+
+      // --- Демо-объекты ---
+      async function demo() {
+        const cube = await addObject('cube')
+        cube.position.set(0, 0.2, 0)
+        const sphere = await addObject('sphere')
+        sphere.position.set(2, 0.2, 1.2)
+        const cylinder = await addObject('cylinder')
+        cylinder.position.set(-1.8, 0.2, 1.3)
+        selectObject(cube)
+        addLog('🎨 Демо-сцена создана', 'success')
+        await logAction('Загрузка приложения', 'Демо-сцена создана')
+      }
+      demo()
+
+      // --- Анимация ---
+      function animate() {
+        requestAnimationFrame(animate)
+        controls.update()
+        renderer.render(scene, camera)
+      }
+      animate()
+
+      addLog('🚀 3D CAD с логированием в Google Таблицу запущена!')
+      if (webhookUrl) {
+        addLog(`📡 URL настроен: ${webhookUrl.substring(0, 40)}...`)
+      } else {
+        addLog(
+          '⚠️ Настройте URL Google Sheets для сохранения логов (кнопка "инструкция")',
+        )
+      }
+    </script>
+  </body>
+</html>
